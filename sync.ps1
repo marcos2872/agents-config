@@ -70,6 +70,9 @@ Invoke-Pi install 'npm:@dietrichgebert/ponytail'
 Write-Host '-> question: garantindo @juicesharp/rpiv-ask-user-question'
 Invoke-Pi install 'npm:@juicesharp/rpiv-ask-user-question'
 
+Write-Host '-> web: garantindo pi-web-access (padrão sem chaves: busca keyless na Exa)'
+Invoke-Pi install 'npm:pi-web-access'
+
 # O diálogo recolhe com Ctrl+] (shift no teclado ABNT); alt+o é o que usamos.
 # O pacote só lê o arquivo, então ele é criado aqui — sem sobrescrever o do usuário.
 $QuestionConfig = if ($env:XDG_CONFIG_HOME) {

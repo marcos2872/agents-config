@@ -50,6 +50,9 @@ echo "→ ponytail: garantindo @dietrichgebert/ponytail"
 echo "→ question: garantindo @juicesharp/rpiv-ask-user-question"
 "${pi_cmd[@]}" install npm:@juicesharp/rpiv-ask-user-question
 
+echo "→ web: garantindo pi-web-access (padrão sem chaves: busca keyless na Exa)"
+"${pi_cmd[@]}" install npm:pi-web-access
+
 # O diálogo recolhe com Ctrl+] (shift no teclado ABNT); alt+o é o que usamos.
 # O pacote só lê o arquivo, então ele é criado aqui — sem sobrescrever o do usuário.
 QUESTION_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/rpiv-ask-user-question/config.json"
