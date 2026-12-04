@@ -83,21 +83,44 @@ export default function (pi: ExtensionAPI) {
   let falhas: string[] = []
   let emAndamento = false
   let timer: ReturnType<typeof setInterval> | undefined
+  /** Filtro do painel aberto (`/cota go`); `undefined` = painel fechado. */
+  let filtro: string | undefined
+
+  /** Linhas do painel para um filtro: o `/cota` e o tick de 10 min montam igual. */
+  function linhasDoPainel(argumento: string): { linhas: string[]; avisos: string[] } {
+    const selecionados = resumos.filter(
+      (resumo) => !argumento || resumo.id === argumento || resumo.titulo.toLowerCase().includes(argumento),
+    )
+
+    // Arrow: flatMap passa o índice como segundo argumento (e ele viraria `agora`).
+    const linhas = selecionados.flatMap((resumo) => formatarResumo(resumo))
+    const avisos = falhas.map((falha) => `aviso: ${falha}`)
+    if (linhas.length === 0 && avisos.length === 0) {
+      linhas.push("Sem credencial de Copilot ou OpenCode Go no auth.json (ou cota indisponível).")
+    }
+    if (falhas.length > 0 && selecionados.length === 0 && resumos.length > 0) {
+      linhas.push(...resumos.flatMap((resumo) => formatarResumo(resumo)), "  (valores antigos; a consulta falhou)")
+    }
+    return { linhas: [...linhas, ...avisos], avisos }
+  }
 
   async function atualizar(ctx: ExtensionContext) {
-    if (emAndamento) return
-    emAndamento = true
-    try {
-      const consulta = await consultar()
-      if (consulta.resumos.length > 0) resumos = consulta.resumos
-      falhas = consulta.falhas
-      if (ctx.hasUI) {
-        const linha = formatarStatus(resumos)
-        if (linha) ctx.ui.setStatus("cota", linha)
+    // Uma consulta por vez; quem chega durante uma em andamento só redesenha com o cache.
+    if (!emAndamento) {
+      emAndamento = true
+      try {
+        const consulta = await consultar()
+        if (consulta.resumos.length > 0) resumos = consulta.resumos
+        falhas = consulta.falhas
+      } finally {
+        emAndamento = false
       }
-    } finally {
-      emAndamento = false
     }
+    if (!ctx.hasUI) return
+    const linha = formatarStatus(resumos)
+    if (linha) ctx.ui.setStatus("cota", linha)
+    // O painel é um widget de texto: sem redesenhar aqui, ele congela no que foi aberto.
+    if (filtro !== undefined) ctx.ui.setWidget("cota", linhasDoPainel(filtro).linhas)
   }
 
   pi.on("session_start", async (_event, ctx) => {
@@ -117,34 +140,22 @@ export default function (pi: ExtensionAPI) {
       const argumento = args.trim().toLowerCase()
 
       if (argumento === "fechar" || argumento === "close") {
+        filtro = undefined
         if (ctx.hasUI) ctx.ui.setWidget("cota", undefined)
         else process.stdout.write("Painel da cota não está aberto.\n")
         return
       }
 
+      filtro = argumento
       await atualizar(ctx)
+      const { linhas, avisos } = linhasDoPainel(argumento)
 
-      const selecionados = resumos.filter(
-        (resumo) => !argumento || resumo.id === argumento || resumo.titulo.toLowerCase().includes(argumento),
-      )
-
-      // Arrow: flatMap passa o índice como segundo argumento (e ele viraria `agora`).
-      const linhas = selecionados.flatMap((resumo) => formatarResumo(resumo))
-      const avisos = falhas.map((falha) => `aviso: ${falha}`)
-      if (linhas.length === 0 && avisos.length === 0) {
-        linhas.push("Sem credencial de Copilot ou OpenCode Go no auth.json (ou cota indisponível).")
-      }
-      if (falhas.length > 0 && selecionados.length === 0 && resumos.length > 0) {
-        linhas.push(...resumos.flatMap((resumo) => formatarResumo(resumo)), "  (valores antigos; a consulta falhou)")
-      }
-
-      const saida = [...linhas, ...avisos]
       if (ctx.hasUI) {
-        ctx.ui.setWidget("cota", saida)
+        // `atualizar` já desenhou o painel; aqui só falta o aviso.
         if (avisos.length > 0) ctx.ui.notify(avisos.join(" · "), "warning")
       } else {
         const fluxo = ctx.mode === "json" ? process.stderr : process.stdout
-        fluxo.write(`${saida.join("\n")}\n`)
+        fluxo.write(`${linhas.join("\n")}\n`)
       }
     },
   })
