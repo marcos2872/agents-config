@@ -43,7 +43,7 @@ Agent dir customizado (`--agent-dir` do Pi):
 | Caminho | O que é |
 |---|---|
 | `package.json` | Manifesto `pi` (extensions, skills, prompts) |
-| `pi/skills/` | `browser-use`, `er-diagram-generator`, `git-commit-push`, `mapa-de-requisitos`, `planning`, `technical-documentation-generator`, `uml-class-diagram-generator` |
+| `pi/skills/` | `browser-use`, `planning` |
 | `pi/prompts/` | `/init`, `/memory` — os `/ponytail*` vêm do pacote do ponytail |
 | `pi/extensions/guard.ts` | Bloqueia `sudo`, `rm -rf /`, `git push -f/--force`, `.env*` e `.ssh` |
 | `pi/extensions/quota.ts` | `/cota` (e `/cota fechar`) + rodapé com as cotas do Copilot e do OpenCode Go |

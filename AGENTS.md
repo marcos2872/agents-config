@@ -23,9 +23,8 @@
 
 - **Skills nunca gravam na própria pasta.** Elas são globais e compartilhadas entre projetos: dados do projeto vão para `<projeto>/.agents/<skill>/` e o que se baixa uma vez por máquina vai para `~/.cache/skill-kit`.
 - Skills do ai-memory (`ai-memory-*`) e as pessoais (`msbos`, `noctalia-plugin`) ficam em `~/.agents/skills`, gerenciadas por `ai-memory install-skills` ou à mão; o Pi as descobre sozinho e elas **não** são duplicadas aqui.
-- Skills atuais: `browser-use`, `er-diagram-generator`, `git-commit-push`, `mapa-de-requisitos`, `planning`, `technical-documentation-generator`, `uml-class-diagram-generator`.
-- Quatro arquivos são **cópia idêntica** entre `pi/skills/er-diagram-generator/scripts/` e `pi/skills/uml-class-diagram-generator/scripts/`: `fontes.py`, `leitor_csharp.py`, `logico.py` e `vendor.sh`. A duplicação é proposital (cada skill precisa funcionar sozinha), mas exige disciplina: corrija um e copie sobre o gêmeo, nunca edite os dois à mão. `pi/skills/er-diagram-generator/tests/test_copias_espelhadas.py` falha quando eles divergem.
-- As skills são escritas para o Pi: usam as ferramentas `read`, `bash`, `edit` e `write`, e caminhos do agent dir usam `${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}`. Não há ferramenta `question` embutida: perguntas e aprovação são no chat, e a tool `ask_user_question` existe quando a extensão `@juicesharp/rpiv-ask-user-question` está instalada (o sync garante) — as skills que perguntam (`planning`, `technical-documentation-generator`) preferem a tool e caem para o chat quando ela não estiver no tool list.
+- Skills atuais: `browser-use`, `planning`.
+- As skills são escritas para o Pi: usam as ferramentas `read`, `bash`, `edit` e `write`, e caminhos do agent dir usam `${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}`. Não há ferramenta `question` embutida: perguntas e aprovação são no chat, e a tool `ask_user_question` existe quando a extensão `@juicesharp/rpiv-ask-user-question` está instalada (o sync garante) — a skill que pergunta (`planning`) prefere a tool e cai para o chat quando ela não estiver no tool list.
 
 ### Saíram no cutover para o Pi
 
@@ -49,8 +48,8 @@
 
 - Conteúdo e comentários em português brasileiro; identificadores de código podem ficar em inglês.
 - Testes seguem a regra do ponytail: lógica com branch, loop, parser, dinheiro ou segurança deixa um teste pequeno; validação em fronteira de confiança, tratamento de erro, segurança e acessibilidade nunca são cortados.
-- Commits seguem Conventional Commits; use a skill `git-commit-push` quando o usuário pedir commit, push ou PR.
-- Revisão de diff/PR e auditoria do repo: `/ponytail-review` e `/ponytail-audit`. Planejamento multi-etapa: skill `planning`. Documentação técnica: skill `technical-documentation-generator`.
+- Commits seguem Conventional Commits, mensagem em português; `git-commit-push` foi removida — commit, push e PR são feitos direto, com confirmação no chat.
+- Revisão de diff/PR e auditoria do repo: `/ponytail-review` e `/ponytail-audit`. Planejamento multi-etapa: skill `planning`.
 - Antes de declarar uma tarefa concluída, mostre a evidência da validação (comando e resultado).
 
 ## Memória do projeto
@@ -65,7 +64,6 @@
 bash -n sync.sh && git diff --check
 python3 -m json.tool package.json >/dev/null
 node --test pi/lib/guard-rules.test.ts pi/lib/quota.test.ts
-cd pi/skills/er-diagram-generator && python3 -m unittest discover -s tests   # 17 testes
 cd browser && npm run typecheck && npm run build   # extensão browser-use
 ```
 
