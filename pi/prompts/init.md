@@ -11,9 +11,9 @@ A seção "Memória do projeto" deve conter exatamente esta regra:
 ```markdown
 ## Memória do projeto
 
-- Memória de longo prazo via ai-memory (MCP `ai-memory`): consulte com `memory_query` antes de responder sobre histórico/decisões; grave com `memory_write_page` só quando o usuário pedir explicitamente.
-- Preferências que valem em todos os projetos → `memory_write_page` com `scope: "profile"`; fatos globais → `scope: "global"`.
-- Handoffs: `memory_handoff_begin` ao encerrar; `memory_handoff_list`/`memory_handoff_accept` ao retomar.
+- Memória da sessão via observational-memory (extensão do pacote, `/om`): o que importa para retomar está em `.memory/<sessionId>/` (`INDEX.md`, `<tópico>.md`, `JOURNEY.md`); consulte antes de responder sobre histórico/decisões.
+- O gate nasce ligado; `/om off` desliga só aquela sessão. `/om:status` mostra pool, custo e último erro.
+- `.memory/` é runtime: mantenha no `.gitignore` do projeto.
 ```
 
 Se o `AGENTS.md` já existir sem essa seção, apenas acrescente a seção.

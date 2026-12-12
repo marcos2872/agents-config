@@ -10,6 +10,22 @@ async function resolveTab(args: Record<string, unknown>, ctx: ToolContext): Prom
   return (await ctx.tabs.resolveTab(ctx.sessionID, requested)).tabId
 }
 
+// Headers mostrados por `verbose: true` (o resto só com `includeHeaders`).
+const HEADERS_PADRAO = [
+  "authorization",
+  "apikey",
+  "content-type",
+  "origin",
+  "referer",
+  "x-client-info",
+  "accept-profile",
+  "content-profile",
+  "prefer",
+  "location",
+  "www-authenticate",
+  "retry-after",
+]
+
 const MODIFIERS: Record<string, number> = {
   alt: 1,
   option: 1,
@@ -409,6 +425,8 @@ export const computerTools: ToolMap = {
     const pattern = typeof args.urlPattern === "string" ? args.urlPattern : typeof args.url_pattern === "string" ? args.url_pattern : undefined
     const limit = Math.min(Math.max(num(args.limit) ?? 100, 1), 500)
     const clear = args.clear === true
+    const extras = Array.isArray(args.includeHeaders) ? args.includeHeaders.filter((h): h is string => typeof h === "string") : []
+    const verbose = args.verbose === true || extras.length > 0
     const entries = ctx.cdp
       .networkRequests(tabId)
       .filter((entry) => !pattern || entry.url.toLowerCase().includes(pattern.toLowerCase()))
@@ -419,10 +437,21 @@ export const computerTools: ToolMap = {
           "No requests found.\n\nMonitoring starts when this tool is used; reload the page to capture the initial requests.",
       }
     }
+    const mostrados = verbose
+      ? new Set([...HEADERS_PADRAO, ...extras.map((h) => h.toLowerCase())])
+      : undefined
     const slice = entries.slice(-limit)
-    const lines = slice.map(
-      (entry, index) => `${index + 1}. url: ${entry.url}\n   method: ${entry.method}\n   statusCode: ${entry.status ?? "pending"}`,
-    )
+    const lines = slice.map((entry, index) => {
+      const cabecalho = `${index + 1}. url: ${entry.url}\n   method: ${entry.method}\n   statusCode: ${entry.status ?? "pending"}`
+      if (!mostrados) return cabecalho
+      const filtrados = (headers?: Record<string, string>) =>
+        headers
+          ? Object.entries(headers).filter(([chave]) => mostrados.has(chave))
+          : []
+      const req = filtrados(entry.requestHeaders).map(([c, v]) => `\n   req.${c}: ${v}`)
+      const res = filtrados(entry.responseHeaders).map(([c, v]) => `\n   res.${c}: ${v}`)
+      return cabecalho + req.join("") + res.join("")
+    })
     return { content: `Found ${entries.length} request(s)${entries.length > limit ? ` (showing ${limit})` : ""}:\n\n${lines.join("\n\n")}` }
   },
 }

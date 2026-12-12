@@ -5,6 +5,9 @@
 # Dependências Python da skill excalidraw
 .agents/skills/excalidraw/references/.venv/
 
+# Memória do observational-memory por sessão (runtime)
+.memory/
+
 # Caches locais
 __pycache__/
 .ruff_cache/

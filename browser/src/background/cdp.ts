@@ -18,6 +18,24 @@ export interface NetworkEntry {
   status?: number
   domain: string
   timestamp: number
+  /** Headers só em memória (nunca em disco); o relay mostra quando pedido. */
+  requestHeaders?: Record<string, string>
+  responseHeaders?: Record<string, string>
+}
+
+/** Máximo de headers guardados por requisição (evita buffer inflado). */
+const MAX_HEADERS = 40
+
+function guardarHeaders(headers: unknown): Record<string, string> | undefined {
+  if (!headers || typeof headers !== "object") return undefined
+  const pares: Record<string, string> = {}
+  let total = 0
+  for (const [chave, valor] of Object.entries(headers as Record<string, unknown>)) {
+    if (typeof valor !== "string") continue
+    pares[chave.toLowerCase()] = valor
+    if (++total >= MAX_HEADERS) break
+  }
+  return total > 0 ? pares : undefined
 }
 
 interface TabState {
@@ -367,7 +385,7 @@ export class Cdp {
       return
     }
     if (method === "Network.requestWillBeSent") {
-      const request = params.request as { url?: string; method?: string } | undefined
+      const request = params.request as { url?: string; method?: string; headers?: unknown } | undefined
       const url = request?.url ?? ""
       const domain = domainOf(url)
       if (state.domain && domain && state.domain !== domain) return
@@ -377,14 +395,18 @@ export class Cdp {
         method: request?.method ?? "GET",
         domain,
         timestamp: Date.now(),
+        requestHeaders: guardarHeaders(request?.headers),
       })
       if (state.networkEntries.length > MAX_NETWORK) state.networkEntries.shift()
       return
     }
     if (method === "Network.responseReceived") {
-      const response = params.response as { status?: number } | undefined
+      const response = params.response as { status?: number; headers?: unknown } | undefined
       const entry = state.networkEntries.find((item) => item.requestId === params.requestId)
-      if (entry && typeof response?.status === "number") entry.status = response.status
+      if (entry) {
+        if (typeof response?.status === "number") entry.status = response.status
+        entry.responseHeaders = guardarHeaders(response?.headers)
+      }
       return
     }
   }

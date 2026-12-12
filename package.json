@@ -4,10 +4,31 @@
   "private": true,
   "description": "Skills, prompts e extensões do Pi, instalados como pacote",
   "type": "module",
-  "keywords": ["pi-package"],
+  "keywords": [
+    "pi-package"
+  ],
+  "dependencies": {
+    "@mozilla/readability": "^0.5.0",
+    "linkedom": "^0.16.0",
+    "turndown": "^7.2.0",
+    "unpdf": "^1.4.0"
+  },
   "pi": {
-    "extensions": ["./pi/extensions/guard.ts", "./pi/extensions/quota.ts", "./pi/extensions/browser-relay.ts"],
-    "skills": ["./pi/skills"],
-    "prompts": ["./pi/prompts"]
+    "extensions": [
+      "./pi/extensions/ask-user-question.ts",
+      "./pi/extensions/guard.ts",
+      "./pi/extensions/quota.ts",
+      "./pi/extensions/browser-relay.ts",
+      "./pi/extensions/web-fetch.ts",
+      "./pi/extensions/prompt-snippets.ts",
+      "./pi/subagents/index.ts",
+      "./pi/observational-memory/src/index.ts"
+    ],
+    "skills": [
+      "./pi/skills"
+    ],
+    "prompts": [
+      "./pi/prompts"
+    ]
   }
 }

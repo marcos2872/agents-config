@@ -700,12 +700,14 @@ const tools: ToolSpec[] = [
     name: "read_network_requests",
     wire: "read_network_requests",
     description:
-      "Reads the tab network requests (XHR/fetch/documents). Monitoring starts when the tool is used.",
+      "Reads the tab network requests (XHR/fetch/documents). Monitoring starts when the tool is used. Terse by default (url/method/status); pass verbose for curated headers (authorization, apikey, content-type, ...) or includeHeaders to add more.",
     parameters: Type.Object(
       {
         urlPattern: Type.Optional(Type.String()),
         limit: Type.Optional(Type.Number()),
         clear: Type.Optional(Type.Boolean()),
+        verbose: Type.Optional(Type.Boolean()),
+        includeHeaders: Type.Optional(Type.Array(Type.String())),
         tabId: optTabId,
       },
       { additionalProperties: false },

@@ -41,7 +41,7 @@ curl -s -m 3 http://127.0.0.1:8809/health   # {"connected":true,"version":6}
 | `browser_computer` | `click`, `type`, `key`, `scroll`, `hover`, `screenshot`, `zoom`, `wait` | alvo por `ref` ou `coordinate: [x,y]`; ref de iframe só via DOM |
 | `browser_javascript_tool` | última expressão do JS na página | último recurso e **só leitura**: nunca cookies/storage/tokens, nunca request para outro domínio; 50 KB |
 | `browser_read_console_messages` | console/erros (`[LOG]`, `[ERROR]`) | `onlyErrors`, `pattern`, `limit`, `clear` |
-| `browser_read_network_requests` | requisições com status | `urlPattern`, `limit`, `clear` |
+| `browser_read_network_requests` | requisições com status; **sem headers por padrão** | `urlPattern`, `limit`, `clear`, `verbose: true` (headers curados: authorization, apikey, content-type, origin, referer, x-client-info, prefer, location, www-authenticate, retry-after), `includeHeaders: [...]` para outros (ex.: `set-cookie`) |
 | `browser_resize_window` | `width`/`height` da janela | testa responsivo |
 | `browser_update_plan` | apresenta plano (domínios + passos) para aprovação | domínios aprovados ficam liberados na sessão |
 | `browser_upload_image` | 1–3 arquivos base64 num `input[type=file]`/drop | ~5 MB cada; pede permissão |
@@ -57,7 +57,7 @@ curl -s -m 3 http://127.0.0.1:8809/health   # {"connected":true,"version":6}
 - **Screenshot** grava em `~/.cache/pi-browser/capturas/` e devolve o caminho — use isso para embutir a tela em documentação. `zoom` com `region: [x1, y1, x2, y2]` para recorte. Antes de capturar, o ponteiro virtual é escondido, então print não sai com o mouse do agente em cima.
 - **Aba em uso:** toda tool que age numa aba acende a borda animada (anel cônico azul `#8fb8ee` girando + brilho interno pulsando) e mostra na base da página uma pílula com o que está sendo feito — "Lendo a página", "Abrindo example.com", "Clicando na página" — com um botão **Parar** que aborta a ação em curso. A pílula fica enquanto a ação roda e some ~4 s depois; `click`/`hover`/`type` ainda movem o ponteiro virtual com onda de clique (o ponteiro some em 3 s). `screenshot`/`zoom` escondem tudo antes de capturar (print sai limpo) e em página não injetável (`chrome://`, PDF) o overlay não aparece — a ação em si continua valendo.
 - **Fluxo de formulário:** `form_input` nos campos → `computer click` no botão (ou `computer type` com `submit: true`) → `read_page`/`get_page_text` para conferir o resultado.
-- **Depurar página quebrada:** arme console + rede, recarregue, leia as duas, e só então `javascript_tool` para inspecionar estado.
+- **Depurar página quebrada:** arme console + rede, recarregue, leia as duas, e só então `javascript_tool` para inspecionar estado. Para o playbook completo (401/CORS, sessão, formulário, tela branca), use a skill **web-debug**.
 
 ## Permissões
 
@@ -74,7 +74,6 @@ Pedidos aparecem no chat e podem ser negados (a tool devolve `denied`). Pedem ap
 | `CDP/attach` falhou | o DevTools está aberto na aba: é preciso fechar (o Chrome só permite um cliente de debug por aba) |
 
 ## Não faça
-
 - Não leia cookies, `localStorage`, tokens nem `auth.json` pela página; não use `javascript_tool` para furar CORS.
 - Não feche abas que o usuário abriu fora do grupo (`tabs_close_tab` só aceita abas do grupo).
 - Não use o navegador para contornar aprovação negada: peça de novo com o motivo, ou siga sem aquela ação.

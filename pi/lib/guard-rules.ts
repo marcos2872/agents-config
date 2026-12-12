@@ -45,7 +45,38 @@ function ehPushForcado(args: string[]): boolean {
   return forcado
 }
 
+/** Ferramentas que apagam ou reescrevem disco/rede sem volta. */
+const FERRAMENTAS_DE_DISCO = new Set(["wipefs", "parted", "fdisk", "gdisk", "sgdisk", "cryptsetup"])
+const FERRAMENTAS_DE_ENERGIA = new Set(["shutdown", "reboot", "halt", "poweroff"])
+
+// `curl ... | sh` roda código remoto sem passar por arquivo; um `|` quebra os
+// segmentos, então a ligação entre os dois só existe no comando inteiro.
+const PIPE_PARA_SHELL = /\b(?:curl|wget)\b[^|]*\|\s*(?:sudo\s+)?(?:ba|da|k|z)?sh\b/
+
+function ehGitDestrutivo(args: string[]): string | undefined {
+  const [sub, ...resto] = args.slice(1)
+  const flags = bandeiras(resto)
+
+  if (sub === "reset" && resto.includes("--hard")) {
+    return "`git reset --hard` descarta alterações não commitadas e é bloqueado pelo guard."
+  }
+  if (sub === "clean" && flags.includes("f")) {
+    return "`git clean -f` apaga arquivos não versionados e é bloqueado pelo guard."
+  }
+  if (sub === "reflog" && resto.includes("expire")) {
+    return "`git reflog expire` apaga o histórico de recuperação e é bloqueado pelo guard."
+  }
+  if (sub === "gc" && resto.some((arg) => arg.startsWith("--prune"))) {
+    return "`git gc --prune` apaga objetos inalcançáveis e é bloqueado pelo guard."
+  }
+  return undefined
+}
+
 export function bloqueioDeComando(comando: string): Blocked | undefined {
+  if (PIPE_PARA_SHELL.test(comando)) {
+    return { block: true, reason: "Baixar e pipar para o shell (`curl|sh`) é bloqueado pelo guard: baixe, leia e rode." }
+  }
+
   for (const args of segmentos(comando)) {
     if (args[0] === "sudo") {
       return { block: true, reason: "`sudo` é bloqueado pelo guard. Use o helper privilegiado do projeto." }
@@ -67,6 +98,31 @@ export function bloqueioDeComando(comando: string): Blocked | undefined {
         block: true,
         reason: "`git push` forçado é bloqueado pelo guard. Se precisar, faça manualmente fora do agente.",
       }
+    }
+
+    if (args[0] === "git") {
+      const motivo = ehGitDestrutivo(args)
+      if (motivo) return { block: true, reason: motivo }
+    }
+
+    if (args[0].startsWith("mkfs") || FERRAMENTAS_DE_DISCO.has(args[0])) {
+      return { block: true, reason: `\`${args[0]}\` mexe em disco e é bloqueado pelo guard.` }
+    }
+
+    if (args[0] === "dd" && args.some((arg) => arg.startsWith("of=/dev/"))) {
+      return { block: true, reason: "`dd of=/dev/...` escreve direto no dispositivo e é bloqueado pelo guard." }
+    }
+
+    if (args[0] === "find" && args.includes("-delete")) {
+      return { block: true, reason: "`find -delete` apaga em massa e é bloqueado pelo guard." }
+    }
+
+    if (FERRAMENTAS_DE_ENERGIA.has(args[0])) {
+      return { block: true, reason: `\`${args[0]}\` desliga a máquina e é bloqueado pelo guard.` }
+    }
+
+    if (args[0] === "systemctl" && FERRAMENTAS_DE_ENERGIA.has(args[1])) {
+      return { block: true, reason: `\`systemctl ${args[1]}\` desliga a máquina e é bloqueado pelo guard.` }
     }
   }
   return undefined
