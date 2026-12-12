@@ -178,7 +178,7 @@ O sandbox do filho é **default-deny**: sobe com `--no-extensions`, só as exten
 **O que faz:** três estágios.
 
 1. **Observers:** a cada ~10k tokens de histórico novo, um subprocesso `pi` resume aquele trecho em observações atômicas (`{timestamp, content}`) e as grava no ledger da sessão (branch-local, então `/tree` não corrompe a memória).
-2. **Compactação:** quando o contexto passa do limite, o bloco de compactação é montado de forma determinística com as observações + mapa de memória + `JOURNEY.md` — sem chamar modelo.
+2. **Compactação:** quando o contexto passa do limite (padrão deste fork: **900k tokens**, checado no fim de cada turno), o bloco de compactação é montado de forma determinística com as observações + mapa de memória + `JOURNEY.md` — sem chamar modelo. Os `tailTokens` (60k) viram o histórico cru literal que fica no início da sessão compactada.
 3. **Consolidador:** quando o pool passa do alvo, um subprocesso dobra as observações mais antigas em arquivos `<tópico>.md` + `JOURNEY.md`; o `INDEX.md` é regerado a partir do front-matter.
 
 **Como usar:** não precisa fazer nada — **o gate nasce ligado** (o upstream nasce desligado; este fork muda o padrão). Desligar/ligar:
