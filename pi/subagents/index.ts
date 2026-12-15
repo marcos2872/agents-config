@@ -61,6 +61,17 @@ import {
   type ActivityReadResult,
   type SubagentActivityState,
 } from "./activity.ts";
+import {
+  clearAgentModel,
+  globalConfigPath,
+  localConfigPath,
+  readConfig,
+  resolveAgentModel,
+  setAgentModel,
+  writeConfig,
+  type SubagentsConfigFile,
+} from "./config.ts";
+import { pickModel } from "./model-picker.ts";
 
 /** Absolute path to `pi/subagents` (port de amosblomqvist/pi-interactive-subagents, MIT). https://github.com/nodejs/node/issues/37845 */
 const SUBAGENTS_DIR = dirname(fileURLToPath(import.meta.url));
@@ -431,6 +442,31 @@ function loadAgentDefaults(agentName: string): AgentDefaults | null {
   }
 
   return null;
+}
+
+/** Configs de modelo local (projeto) e global; arquivo inválido vira vazio com aviso. */
+function loadModelConfigs(cwd: string): {
+  local: SubagentsConfigFile;
+  global: SubagentsConfigFile;
+  errors: string[];
+} {
+  const local = readConfig(localConfigPath(cwd));
+  const global = readConfig(globalConfigPath(getAgentConfigDir()));
+  const errors = [local.error, global.error].filter((e): e is string => !!e);
+  return { local: local.config, global: global.config, errors };
+}
+
+/** Modelos disponíveis como `provider/id`; respeita o escopo da sessão quando existe. */
+function availableModelIds(ctx: { scopedModels?: any[]; modelRegistry?: any }): string[] {
+  const scoped = Array.isArray(ctx.scopedModels) ? ctx.scopedModels : [];
+  const models: any[] =
+    scoped.length > 0
+      ? scoped.map((entry) => entry?.model)
+      : (ctx.modelRegistry?.getAvailable?.() ?? []);
+  const ids = models
+    .filter((m) => m && m.provider && m.id)
+    .map((m) => `${m.provider}/${m.id}`);
+  return [...new Set(ids)].sort();
 }
 
 function formatElapsed(seconds: number): string {
@@ -1188,7 +1224,14 @@ async function launchSubagent(
   const id = Math.random().toString(16).slice(2, 10);
 
   const agentDefs = params.agent ? loadAgentDefaults(params.agent) : null;
-  const effectiveModel = params.model ?? agentDefs?.model;
+  const { local: localModelConfig, global: globalModelConfig } = loadModelConfigs(process.cwd());
+  const effectiveModel = resolveAgentModel({
+    paramsModel: params.model,
+    agent: params.agent,
+    frontmatterModel: agentDefs?.model,
+    local: localModelConfig,
+    global: globalModelConfig,
+  }).model;
   const effectiveTools = agentDefs?.tools;
   const effectiveSkills = agentDefs?.skills;
   const effectiveThinking = agentDefs?.thinking;
@@ -2338,6 +2381,93 @@ export default function subagentsExtension(pi: ExtensionAPI) {
         };
       },
     });
+
+  // /subagents command — escolhe o modelo de cada agent (global ou projeto)
+  pi.registerCommand("subagents", {
+    description: "Escolhe o modelo de cada subagente (salva global ou no projeto)",
+    handler: async (_args, ctx) => {
+      if (!ctx.hasUI) {
+        ctx.ui.notify("/subagents requer modo interativo", "warning");
+        return;
+      }
+
+      const localPath = localConfigPath(process.cwd());
+      const globalPath = globalConfigPath(getAgentConfigDir());
+
+      while (true) {
+        const { local, global, errors } = loadModelConfigs(process.cwd());
+        if (errors.length > 0) ctx.ui.notify(errors.join(" · "), "warning");
+
+        const agents = discoverAgentDefinitions();
+        if (agents.length === 0) {
+          ctx.ui.notify("Nenhum agent encontrado", "warning");
+          return;
+        }
+
+        const labels = agents.map((agent) => {
+          const resolved = resolveAgentModel({
+            agent: agent.name,
+            frontmatterModel: agent.model,
+            local,
+            global,
+          });
+          return `${agent.name} — ${resolved.model ?? "padrão da sessão"} (${resolved.source})`;
+        });
+
+        const agentChoice = await ctx.ui.select("Subagentes: escolha o agent", labels);
+        if (!agentChoice) return;
+        const agent = agents[labels.indexOf(agentChoice)];
+
+        const savedLocal = local.models[agent.name];
+        const savedGlobal = global.models[agent.name];
+        const actions = ["Escolher modelo…"];
+        if (savedLocal || savedGlobal) actions.push("Limpar escolha (voltar ao frontmatter)");
+        actions.push("Voltar");
+
+        const action = await ctx.ui.select(`${agent.name}: o que fazer?`, actions);
+        if (!action || action === "Voltar") continue;
+
+        if (action.startsWith("Limpar")) {
+          for (const file of [localPath, globalPath]) {
+            if (!existsSync(file)) continue;
+            const { config, error } = readConfig(file);
+            if (error) {
+              ctx.ui.notify(error, "error");
+              continue;
+            }
+            writeConfig(file, clearAgentModel(config, agent.name));
+          }
+          ctx.ui.notify(`Modelo de ${agent.name} limpo; volta ao frontmatter`, "info");
+          continue;
+        }
+
+        const models = availableModelIds(ctx);
+        if (models.length === 0) {
+          ctx.ui.notify("Nenhum modelo disponível", "warning");
+          continue;
+        }
+
+        const model = await pickModel(ctx, models, `Modelo para ${agent.name}`);
+        if (!model) continue;
+
+        const scope = await ctx.ui.select(`Salvar o modelo de ${agent.name} onde?`, [
+          `Projeto (${localPath})`,
+          `Global (${globalPath})`,
+        ]);
+        if (!scope) continue;
+
+        const targetPath = scope.startsWith("Projeto") ? localPath : globalPath;
+        const { config, error } = readConfig(targetPath);
+        if (error) {
+          // Não sobrescreve arquivo inválido: evita destruir conteúdo do usuário.
+          ctx.ui.notify(error, "error");
+          continue;
+        }
+        writeConfig(targetPath, setAgentModel(config, agent.name, model));
+        ctx.ui.notify(`${agent.name} → ${model} salvo em ${targetPath}`, "info");
+      }
+    },
+  });
 
   // /subagent command — spawn a subagent by name
   pi.registerCommand("subagent", {
