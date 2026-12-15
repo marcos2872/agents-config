@@ -21,8 +21,7 @@
       "./pi/extensions/browser-relay.ts",
       "./pi/extensions/web-fetch.ts",
       "./pi/extensions/prompt-snippets.ts",
-      "./pi/subagents/index.ts",
-      "./pi/observational-memory/src/index.ts"
+      "./pi/subagents/index.ts"
     ],
     "skills": [
       "./pi/skills"

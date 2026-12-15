@@ -24,8 +24,7 @@
 | `pi/lib/guard-rules.ts` | Regras puras (sem API do Pi), testadas por `pi/lib/guard-rules.test.ts` |
 | `pi/lib/quota.ts` | Parsers e formatação das cotas, testados por `pi/lib/quota.test.ts` |
 | `pi/extensions/prompt-snippets.ts` + `pi/extensions/snippets/` | Port do `pi-config` (MIT): `/snippets` ou `alt+s` abre o menu; os snippets marcados são prependados/anexados à mensagem e resetam depois do envio |
-| `pi/observational-memory/` | Port do `pi-observational-memory` do amosblomqvist (MIT): memória por sessão em `<projeto>/.memory/<sessionId>/`, com gate `/om` **ligado por padrão** neste fork |
-| `sync.sh` | Instalação: pacote + npm do repo + ponytail + pi-web-access + context7 |
+| `sync.sh` | Instalação: pacote + npm do repo + ponytail + pi-web-access + context7 + ai-memory |
 
 - **Skills nunca gravam na própria pasta.** Elas são globais e compartilhadas entre projetos: dados do projeto vão para `<projeto>/.agents/<skill>/` e o que se baixa uma vez por máquina vai para `~/.cache/skill-kit`.
 - As skills pessoais (`msbos`, `noctalia-plugin`, `er-diagram-generator`, …) ficam em `~/.agents/skills` (ou em `pi/skills` quando são deste pacote); o Pi as descobre sozinho.
@@ -38,10 +37,9 @@
 
 ## Instalação e runtime
 
-- `./sync.sh [agent-dir]` faz: `pi install <repo>`, `npm install --omit=dev` no repo quando falta `node_modules` (dependências do `web_fetch`), `pi install npm:@dietrichgebert/ponytail`, `pi install npm:pi-web-access`, `pi mcp add context7`. Tudo é idempotente.
+- `./sync.sh [agent-dir]` faz: `pi install <repo>`, `npm install --omit=dev` no repo quando falta `node_modules` (dependências do `web_fetch`), `pi install npm:@dietrichgebert/ponytail`, `pi install npm:pi-web-access`, `pi mcp add context7` e o ai-memory oficial. Tudo é idempotente.
 - Agent dir padrão: `${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}`. O pacote fica declarado em `packages` com caminho **relativo ao agent dir**; se o repo for movido, o sync avisa e basta rodá-lo de novo.
-- **observational-memory:** vendorizado em `pi/observational-memory/` (port do repo do amosblomqvist, MIT). Gate `/om` (`on`/`off`/`status`, `/om:compact`, `/om:consolidate`) **ligado por padrão** — o upstream nasce desligado, aqui `readGateFromLedger` devolve `true` quando não há entrada no ledger. Observador e consolidador rodam como subprocessos `pi`; os modelos padrão são `opencode-go/hy4-flash:high` (observer) e `opencode-go/deepseek-v4.1-flash:medium` (consolidator), sobrescrevíveis em `settings.json` na chave `observational-memory`. Os system prompts seguem em inglês para o diff contra o upstream, mas os dois levam uma linha mandando escrever as observações e os arquivos de `.memory/` em pt-BR; descrições de comando, toasts e o painel do `/om:status` estão traduzidos. Memória durável fica em `<projeto>/.memory/<sessionId>/` (fora do Git) e **não** é wiki entre projetos: handoffs e páginas duráveis do ai-memory não existem mais.
-- **ai-memory: removido do setup.** O sync não instala mais binário/serviço e apaga a extensão gerada `$AGENT_DIR/extensions/ai-memory-pi.ts` se ela existir. Nesta máquina também saíram a unit do systemd e as skills `ai-memory-*` de `~/.agents/skills`; o binário (`~/.local/bin/ai-memory`, 64M) e os dados (`~/.local/share/ai-memory`, 75M) continuam no disco — apague-os à mão se não quiser voltar.
+- **ai-memory:** memória de longo prazo entre harnesses, do `akitaonrails/ai-memory` (Rust), instalada **na forma oficial**: `install.sh` do último release (binário em `~/.local/lib/ai-memory`, link em `~/.local/bin/ai-memory`) e `ai-memory setup --yes --agent pi`, que cria a config com token próprio em `~/.local/share/ai-memory`, sobe o serviço do usuário (systemd `--user`), registra o MCP e gera `$AGENT_DIR/extensions/ai-memory-pi.ts`. O sync roda os dois passos, com `PI_CODING_AGENT_DIR` apontando para o agent dir do sync. O MCP dá `memory_briefing`, `memory_query`, `memory_recent`, `memory_read_page` e `memory_read_session_observations`; o `setup` também instala as skills `ai-memory-*` em `~/.agents/skills`. Portas e idioma ficam no padrão do upstream (49374, `en`); ajuste em `~/.local/share/ai-memory/config.toml` se quiser.
 - **ponytail:** `@dietrichgebert/ponytail` instalado como pacote do Pi; injeta a regra em todo turno (nível `full`), as skills `ponytail*` e os comandos `/ponytail*`. Nada disso é copiado para `pi/skills/`. Nível: `/ponytail lite|full|ultra|off`.
 - **question:** vem do nosso pacote (`pi/extensions/ask-user-question.ts`, port do `pi-config` do amosblomqvist, MIT). Uma pergunta por chamada, resposta livre quando não há opções, opções com descrição, `Other` digitável e um lock global (`globalThis.__piSharedUiLock`) que serializa com qualquer outro popup. Sem UI (execução não interativa) a tool devolve `unavailable` em vez de abrir diálogo. O pacote de terceiro `@juicesharp/rpiv-ask-user-question` (4 perguntas/abas, `collapseKey`) **saiu**: o sync o remove do settings se ainda estiver declarado, e a config em `~/.config/rpiv-ask-user-question/` fica órfã (pode apagar).
 - **guard:** bloqueia `sudo`, `rm -rf /`, `git push -f/--force`, `curl|sh`/`wget|sh`, `dd of=/dev/…`, `mkfs*`/`wipefs`/`parted`/`fdisk`/`gdisk`/`cryptsetup`, `git reset --hard`/`clean -f`/`reflog expire`/`gc --prune`, `find -delete`, `shutdown`/`reboot`/`halt`/`poweroff` (inclusive via `systemctl`), `.env*` (menos os de modelo: `.env.example`, `.env.sample`, `.env.template`, `.env.dist`) e `.ssh`. Bloqueia sem perguntar; não é sandbox — a proteção real é rodar o Pi com usuário ou container restrito. Os subagents carregam o guard explicitamente, porque o sandbox deles usa `--no-extensions`.
@@ -49,7 +47,7 @@
 - **subagents:** port do `pi-interactive-subagents` vendorizado em `pi/subagents/`. Sem tmux nem painel: cada subagent é um processo `pi --print` em background, o widget do rodapé mostra o status e o resultado volta como steer. `subagent_message` grava num inbox (`$TMPDIR/pi-subagents-inbox/<surface>`) que o `mailbox.ts` do filho entrega com `pi.sendUserMessage`. `ask_question` (filho → pai) continua por arquivo. Agents embutidos em `pi/agents/`: `scout` (só leitura) e `worker` (`read/write/edit/bash` + `web_fetch`, pode despachar `scout`). Não há `researcher` porque o sandbox do filho não concede as tools de busca do `pi-web-access`.
 - **web:** `pi-web-access` (terceiro, MIT) instalado como pacote do Pi; dá ao Pi `web_search`, `fetch_content` e `source_check` (busca, leitura de página/PDF, GitHub clonado de verdade e vídeo do YouTube). Roda o bundle de `dist/`, que não é minificado. Sem `web-search.json` ele usa a busca keyless do MCP público da Exa — a query sai para a Exa; provedores pagos só existem se você cadastrar chave. Sem rede no carregamento, sem telemetria; o cookie do navegador (Gemini Web) exige `allowBrowserCookies` explícito e o curador escuta só em 127.0.0.1 com token. Usa `gh`, `curl`, `yt-dlp`/`ffmpeg` só quando a feature correspondente é chamada.
 - **cota:** a extensão lê as credenciais do `auth.json` do agent dir (`github-copilot.refresh` e `opencode-go.key`) e só faz `GET`; os endpoints (`copilot_internal/user` e `zen/go/v1/usage`) não são públicos, então falha vira aviso e o último valor bom fica no rodapé. Nada da cota entra no contexto do modelo.
-- **MCP:** só `context7` no `mcp.json`.
+- **MCP:** `context7` e o `ai-memory` registrado pelo `setup`.
 - Não há instruções globais versionadas: o `AGENTS.md` de cada projeto é a fonte. O `AGENTS.md` desta raiz vale só para este repo.
 
 ## Convenções
@@ -62,9 +60,9 @@
 
 ## Memória do projeto
 
-- Memória de longo prazo via **observational-memory** (dentro do pacote): observadores resumem o histórico, o ledger guarda as observações por sessão e o consolidador promove as antigas para `<projeto>/.memory/<sessionId>/` (`INDEX.md`, `<tópico>.md`, `JOURNEY.md`).
-- O gate nasce **ligado**; `/om off` desliga só aquela sessão e o estado fica no ledger. `/om:status` mostra o que está em voo, o custo da sessão e o tamanho do pool.
-- Não há mais memória entre projetos, handoff nem MCP de memória: para buscar histórico de outra sessão, leia `<projeto>/.memory/<sessionId>/` ou o arquivo de sessão em `$AGENT_DIR/sessions/`.
+- Memória de longo prazo via **ai-memory** (MCP `ai-memory`): o servidor do usuário captura as sessões dos harnesses do Pi e guarda páginas duráveis (wiki do projeto) em `~/.local/share/ai-memory`; os dados nunca ficam no repositório.
+- No começo do trabalho use `memory_briefing`; para buscar decisões e tentativas antigas, `memory_query` e `memory_read_page`. O `/memory` faz esse apanhado.
+- O serviço é local (`http://127.0.0.1:49374`), com token em arquivo do usuário; reiniciar/atualizar é rodar o `./sync.sh` de novo.
 
 ## Validação
 

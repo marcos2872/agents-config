@@ -17,7 +17,8 @@ O `sync.sh` faz, tudo idempotente:
 3. `pi install npm:@dietrichgebert/ponytail` — regra de código, revisão e auditoria.
 4. `pi install npm:pi-web-access` — `web_search`, `fetch_content` e `source_check`.
 5. `pi mcp add context7` — documentação de bibliotecas e frameworks.
-6. Remove o que sobrou de instalações antigas: o pacote `@juicesharp/rpiv-ask-user-question` (a tool `ask_user_question` agora é nossa) e a extensão gerada `extensions/ai-memory-pi.ts` (a memória agora é o observational-memory).
+6. Remove o que sobrou de instalações antigas: o pacote `@juicesharp/rpiv-ask-user-question` (a tool `ask_user_question` agora é nossa).
+7. **ai-memory na forma oficial:** baixa o `install.sh` do último release quando falta o binário e roda `ai-memory setup --yes --agent pi` (token, serviço do usuário, MCP e a extensão `ai-memory-pi.ts` no agent dir).
 
 Como o pacote é carregado no lugar, depois de um `git pull` basta **`/reload`** numa sessão aberta. Rode o sync de novo só quando o script ou o `package.json` mudarem.
 
@@ -33,7 +34,7 @@ Agent dir customizado:
 
 | Tipo | O que tem |
 |---|---|
-| Extensões | `ask-user-question`, `guard`, `quota`, `browser-relay`, `web-fetch`, `prompt-snippets`, subagents (`subagent*`), observational-memory |
+| Extensões | `ask-user-question`, `guard`, `quota`, `browser-relay`, `web-fetch`, `prompt-snippets`, subagents (`subagent*`) |
 | Skills | `browser-use`, `web-debug`, `planning`, `youtube-transcript` |
 | Prompts | `/init`, `/memory` (os `/ponytail*` vêm do pacote do ponytail) |
 | Agents | `scout`, `worker` (embutidos do subagents) |
@@ -171,33 +172,23 @@ O sandbox do filho é **default-deny**: sobe com `--no-extensions`, só as exten
 - **Dentro de uma sessão filha:** `Ctrl+Alt+O` recolhe/expande o widget de tools.
 - Sem tmux, sem janela: nada aparece fora do Pi.
 
-## `pi/observational-memory/` — memória por sessão
+## Memória: ai-memory
 
-**O que é:** port do `pi-observational-memory` do amosblomqvist (MIT). Memória **por sessão**, em `.memory/<sessionId>/` dentro do projeto, feita por subprocessos.
+**O que é:** o [ai-memory](https://github.com/akitaonrails/ai-memory), instalado **na forma oficial** — binário do release e `ai-memory setup --yes --agent pi`. Ele é um servidor local que captura as sessões do Pi (hooks) e guarda memória de longo prazo por projeto, compartilhável com outros harnesses (Claude Code, Codex, OpenCode…).
 
-**O que faz:** três estágios.
+**O que o sync faz:** baixa o `install.sh` do último release quando falta `~/.local/bin/ai-memory` (binário em `~/.local/lib/ai-memory`) e roda o `setup` com `PI_CODING_AGENT_DIR` no agent dir do sync. O `setup` gera a config com token em `~/.local/share/ai-memory`, sobe o serviço do usuário (systemd `--user`, `http://127.0.0.1:49374`), registra o MCP `ai-memory` e escreve a extensão `$AGENT_DIR/extensions/ai-memory-pi.ts`, além das skills `ai-memory-*` em `~/.agents/skills`. Rodar de novo não muda nada.
 
-1. **Observers:** a cada ~10k tokens de histórico novo, um subprocesso `pi` resume aquele trecho em observações atômicas (`{timestamp, content}`) e as grava no ledger da sessão (branch-local, então `/tree` não corrompe a memória).
-2. **Compactação:** quando o contexto passa do limite (padrão deste fork: **900k tokens**, checado no fim de cada turno), o bloco de compactação é montado de forma determinística com as observações + mapa de memória + `JOURNEY.md` — sem chamar modelo. Os `tailTokens` (60k) viram o histórico cru literal que fica no início da sessão compactada.
-3. **Consolidador:** quando o pool passa do alvo, um subprocesso dobra as observações mais antigas em arquivos `<tópico>.md` + `JOURNEY.md`; o `INDEX.md` é regerado a partir do front-matter.
+**Tools do MCP:**
 
-**Como usar:** não precisa fazer nada — **o gate nasce ligado** (o upstream nasce desligado; este fork muda o padrão). Desligar/ligar:
-
-| Comando | Efeito |
+| Tool | Para quê |
 |---|---|
-| `/om` | alterna |
-| `/om on` / `/om off` | fixa na sessão (o estado fica no ledger e sobrevive a resume) |
-| `/om:status` | painel: observers em voo, observações ativas, próximo observer, pool, consolidador, tópicos, journey, contexto, custo, último erro + timeline |
-| `/om:compact` | força compactação agora |
-| `/om:consolidate` | força consolidação agora |
+| `memory_briefing` | resumo do estado do projeto (o ponto de partida) |
+| `memory_query` | busca por decisões, arquitetura, tentativas que falharam |
+| `memory_recent` | o que foi capturado nas últimas sessões |
+| `memory_read_page` | abre uma página da wiki do projeto |
+| `memory_read_session_observations` | observações cruas de uma sessão |
 
-Configuração em `settings.json` na chave `observational-memory` (modelos, `chunkTokens`, `compactAtContextTokens`, `passive`, `debugLog`…). Padrões deste fork: observer `opencode-go/hy4-flash:high`, consolidador `opencode-go/deepseek-v4.1-flash:medium`.
-
-**UI do Pi:**
-
-- **Rodapé (chave `om`):** três medidores `O`, `C`, `X` + custo. `O` = progresso do próximo observer, `C` = pool de consolidação, `X` = contexto usado. Cada um é uma barra `▕████░░░░▏` que fica em cor de alerta quando passa do limite. No fim, `$0.000` = custo acumulado da sessão (inclui observadores/consolidador).
-- **Widget `om-workers`:** enquanto há trabalho em voo, aparece uma linha com um spinner por worker (`◐ [observer]   ✓ [consolidator] +12`).
-- **Toasts:** início/fim/falha de compactação e consolidação, em português.
+**Como usar:** não precisa fazer nada — o agente chama `memory_briefing` ao começar e `memory_query` quando procura histórico. `/memory` mostra o apanhado. Portas, idioma e modelos ficam no padrão do upstream, em `~/.local/share/ai-memory/config.toml`.
 
 ---
 
@@ -235,8 +226,8 @@ Skills são instruções carregadas sob demanda (o modelo lê o `SKILL.md` quand
 
 | Comando | O que faz |
 |---|---|
-| `/init` | Gera/atualiza o `AGENTS.md` do projeto (inclui a seção de memória com `.memory/`) |
-| `/memory` | Mostra o que o observational-memory guardou: lista `.memory/`, lê `INDEX.md`, tópicos e `JOURNEY.md` |
+| `/init` | Gera/atualiza o `AGENTS.md` do projeto (inclui a seção de memória do ai-memory) |
+| `/memory` | Mostra o que o ai-memory guardou: `memory_briefing`, `memory_recent` e `memory_query` |
 
 ---
 
@@ -284,7 +275,7 @@ Quando o agente age numa aba, a extensão desenha o que ele está fazendo:
 # Notas
 
 - **Skills fora do repo:** as pessoais (`msbos`, `noctalia-plugin`, `er-diagram-generator`…) ficam em `~/.agents/skills` e o Pi carrega sozinho.
-- **Memória:** só observational-memory, por sessão, em `<projeto>/.memory/` (ignorado no Git). Não há memória entre projetos nem handoff — o ai-memory foi removido.
+- **Memória:** ai-memory (serviço local + MCP), compartilhada entre harnesses e guardada em `~/.local/share/ai-memory`; nada de memória no repositório.
 - **Segurança:** `guard` + as permissões do navegador não são sandbox. Isolamento de verdade é container ou usuário separado.
 - **Validação do repo:**
 
@@ -295,4 +286,4 @@ Quando o agente age numa aba, a extensão desenha o que ele está fazendo:
   (cd browser && npm run typecheck && npm run build)
   ```
 
-- **Licenças:** os ports (`ask-user-question`, `web-fetch`, `prompt-snippets`, `subagents`, `observational-memory`) vêm de projetos MIT — os avisos estão no topo de cada arquivo/pasta e em `pi/subagents/LICENSE`.
+- **Licenças:** os ports (`ask-user-question`, `web-fetch`, `prompt-snippets`, `subagents`) vêm de projetos MIT — os avisos estão no topo de cada arquivo/pasta e em `pi/subagents/LICENSE`. O ai-memory é instalado como binário oficial, não vendorizado.

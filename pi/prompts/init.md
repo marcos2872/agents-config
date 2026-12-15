@@ -11,9 +11,8 @@ A seção "Memória do projeto" deve conter exatamente esta regra:
 ```markdown
 ## Memória do projeto
 
-- Memória da sessão via observational-memory (extensão do pacote, `/om`): o que importa para retomar está em `.memory/<sessionId>/` (`INDEX.md`, `<tópico>.md`, `JOURNEY.md`); consulte antes de responder sobre histórico/decisões.
-- O gate nasce ligado; `/om off` desliga só aquela sessão. `/om:status` mostra pool, custo e último erro.
-- `.memory/` é runtime: mantenha no `.gitignore` do projeto.
+- Memória de longo prazo via ai-memory (MCP): use `memory_briefing` no começo do trabalho e `memory_query` para procurar decisões, arquitetura e tentativas que falharam antes de reexplorar o código.
+- O serviço roda na sessão do usuário e é reiniciado pelo `./sync.sh`; nada de memória fica no repositório.
 ```
 
 Se o `AGENTS.md` já existir sem essa seção, apenas acrescente a seção.

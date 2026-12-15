@@ -10,8 +10,9 @@
 # `git pull`, basta `/reload` numa sessão aberta (ou abrir o Pi de novo);
 # rode o sync de novo só quando este script ou o `package.json` mudarem.
 #
-# O script é idempotente: `pi install` repete sem duplicar e `pi mcp add`
-# substitui a entrada do context7.
+# O script é idempotente: `pi install` repete sem duplicar, `pi mcp add`
+# substitui a entrada do context7 e `ai-memory setup` não muda nada se já está
+# aplicado.
 #
 # Não rode com sudo: tudo é do usuário (node_modules do repo, settings do Pi).
 set -euo pipefail
@@ -71,13 +72,26 @@ echo "→ mcp: garantindo context7"
 "${pi_cmd[@]}" mcp add context7 --url https://mcp.context7.com/mcp >/dev/null
 
 
-# O ai-memory saiu do setup (memória agora é o observational-memory, dentro do pacote).
-# Se a extensão gerada ainda estiver no agent dir, ela seria carregada e falharia sem o
-# serviço; apagar aqui mantém o sync idempotente.
-if [ -f "$AGENT_DIR/extensions/ai-memory-pi.ts" ]; then
-  echo "→ ai-memory: removendo a extensão gerada (memória agora é o observational-memory)"
-  rm -f "$AGENT_DIR/extensions/ai-memory-pi.ts"
+# ─── ai-memory ───────────────────────────────────────────────────────────────
+# Memória de longo prazo do akitaonrails/ai-memory, na forma oficial: o binário do
+# release traz o install.sh, e o `setup --agent pi` cria o token, sobe o serviço do
+# usuário, registra o MCP e gera $AGENT_DIR/extensions/ai-memory-pi.ts. Idempotente.
+AI_MEMORY_BIN="$HOME/.local/bin/ai-memory"
+if [ ! -x "$AI_MEMORY_BIN" ]; then
+  echo "→ ai-memory: baixando o release oficial"
+  url="https://github.com/akitaonrails/ai-memory/releases/latest/download/install.sh"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/ai-memory-install.XXXXXX")"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$url" -o "$tmp"
+  else
+    wget -qO "$tmp" "$url"
+  fi
+  sh "$tmp"
+  rm -f "$tmp"
 fi
+
+echo "→ ai-memory: aplicando setup --agent pi"
+PI_CODING_AGENT_DIR="$AGENT_DIR" "$AI_MEMORY_BIN" setup --yes --agent pi
 
 echo
 echo "Sync concluído:"
