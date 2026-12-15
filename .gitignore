@@ -1,6 +1,5 @@
 # Config local do Pi neste projeto (artefatos gerados em runtime)
-.pi/plans/
-.pi/audit/
+.pi/
 
 # Dependências Python da skill excalidraw
 .agents/skills/excalidraw/references/.venv/
