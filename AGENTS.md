@@ -25,6 +25,7 @@
 | `pi/lib/quota.ts` | Parsers e formatação das cotas, testados por `pi/lib/quota.test.ts` |
 | `pi/extensions/prompt-snippets.ts` + `pi/extensions/snippets/` | Port do `pi-config` (MIT): `/snippets` ou `alt+s` abre o menu; os snippets marcados são prependados/anexados à mensagem e resetam depois do envio |
 | `sync.sh` | Instalação: pacote + npm do repo + ponytail + pi-web-access + context7 + ai-memory |
+| `unsync.sh` | Reverte o `sync.sh`: remove pacote, `node_modules` do repo, ponytail, pi-web-access, context7 e ai-memory (extensão, skills, serviço e binário), preservando os dados em `~/.local/share/ai-memory` |
 
 - **Skills nunca gravam na própria pasta.** Elas são globais e compartilhadas entre projetos: dados do projeto vão para `<projeto>/.agents/<skill>/` e o que se baixa uma vez por máquina vai para `~/.cache/skill-kit`.
 - As skills pessoais (`msbos`, `noctalia-plugin`, `er-diagram-generator`, …) ficam em `~/.agents/skills` (ou em `pi/skills` quando são deste pacote); o Pi as descobre sozinho.
@@ -38,6 +39,7 @@
 ## Instalação e runtime
 
 - `./sync.sh [agent-dir]` faz: `pi install <repo>`, `npm install --omit=dev` no repo quando falta `node_modules` (dependências do `web_fetch`), `pi install npm:@dietrichgebert/ponytail`, `pi install npm:pi-web-access`, `pi mcp add context7` e o ai-memory oficial. Tudo é idempotente.
+- `./unsync.sh [agent-dir]` desfaz o sync na mesma ordem (pacote, `node_modules`, ponytail, pi-web-access, context7 e ai-memory via `ai-memory uninstall --apply --yes` mais a remoção do binário/lib). Os dados em `~/.local/share/ai-memory` ficam. A remoção do `rpiv-ask-user-question` não é reversível.
 - Agent dir padrão: `${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}`. O pacote fica declarado em `packages` com caminho **relativo ao agent dir**; se o repo for movido, o sync avisa e basta rodá-lo de novo.
 - **ai-memory:** memória de longo prazo entre harnesses, do `akitaonrails/ai-memory` (Rust), instalada **na forma oficial**: `install.sh` do último release (binário em `~/.local/lib/ai-memory`, link em `~/.local/bin/ai-memory`) e `ai-memory setup --yes --agent pi`, que cria a config com token próprio em `~/.local/share/ai-memory`, sobe o serviço do usuário (systemd `--user`), registra o MCP e gera `$AGENT_DIR/extensions/ai-memory-pi.ts`. O sync roda os dois passos, com `PI_CODING_AGENT_DIR` apontando para o agent dir do sync. O MCP dá `memory_briefing`, `memory_query`, `memory_recent`, `memory_read_page` e `memory_read_session_observations`; o `setup` também instala as skills `ai-memory-*` em `~/.agents/skills`. Portas e idioma ficam no padrão do upstream (49374, `en`); ajuste em `~/.local/share/ai-memory/config.toml` se quiser.
 - **ponytail:** `@dietrichgebert/ponytail` instalado como pacote do Pi; injeta a regra em todo turno (nível `full`), as skills `ponytail*` e os comandos `/ponytail*`. Nada disso é copiado para `pi/skills/`. Nível: `/ponytail lite|full|ultra|off`.
@@ -67,7 +69,7 @@
 ## Validação
 
 ```bash
-bash -n sync.sh && git diff --check
+bash -n sync.sh unsync.sh && git diff --check
 python3 -m json.tool package.json >/dev/null
 node --test pi/lib/guard-rules.test.ts pi/lib/guard-toggle.test.ts pi/lib/quota.test.ts pi/subagents/config.test.ts
 python3 -m py_compile pi/skills/youtube-transcript/fetch_transcript.py

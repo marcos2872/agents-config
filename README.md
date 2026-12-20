@@ -28,6 +28,8 @@ Agent dir customizado:
 ./sync.sh /caminho/do/agente
 ```
 
+Para reverter tudo o que o sync instalou (pacote, `node_modules` do repo, ponytail, pi-web-access, context7 e o ai-memory — extensão do Pi, skills, serviço e binário), use `./unsync.sh` (aceita o mesmo agent dir). Também é idempotente; os dados do ai-memory em `~/.local/share/ai-memory` são preservados.
+
 > Se você mover ou apagar o checkout, o Pi fica com uma entrada `packages` inválida: o sync avisa e mostra o `pi remove` para limpar.
 
 ## Visão geral
@@ -280,7 +282,7 @@ Quando o agente age numa aba, a extensão desenha o que ele está fazendo:
 - **Validação do repo:**
 
   ```bash
-  bash -n sync.sh && git diff --check
+  bash -n sync.sh unsync.sh && git diff --check
   python3 -m json.tool package.json >/dev/null
   node --test pi/lib/guard-rules.test.ts pi/lib/guard-toggle.test.ts pi/lib/quota.test.ts
   (cd browser && npm run typecheck && npm run build)
